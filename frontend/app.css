@@ -1,0 +1,146 @@
+[x-cloak] { display: none !important; }
+::selection { background-color: #cbd5e1; color: #0f172a; }
+
+/* =========================================
+   СТИЛИ MARKDOWN
+========================================= */
+.prose { font-size: 15px; line-height: 1.65; color: #334155; }
+.prose p { margin-bottom: 0.75em; }
+.prose p:last-child { margin-bottom: 0; }
+.prose ul { list-style-type: disc; padding-left: 1.25em; margin-bottom: 0.75em; }
+.prose ol { list-style-type: decimal; padding-left: 1.25em; margin-bottom: 0.75em; }
+.prose strong { font-weight: 600; color: #0f172a; }
+.prose a { color: #1d4ed8; text-decoration: underline; text-decoration-color: #cbd5e1; text-underline-offset: 2px; }
+.prose a:hover { text-decoration-color: #1d4ed8; }
+
+/* Таблицы */
+.prose table { width: 100%; border-collapse: collapse; margin: 1.5em 0; font-size: 0.9em; display: block; overflow-x: auto; }
+.prose thead { background-color: #f1f5f9; border-bottom: 2px solid #e2e8f0; }
+.prose th { padding: 10px 14px; text-align: left; font-weight: 600; color: #0f172a; border: 1px solid #e2e8f0; }
+.prose td { padding: 10px 14px; border: 1px solid #e2e8f0; color: #334155; }
+.prose tr:nth-child(even) { background-color: #f8fafc; }
+.prose tr:hover { background-color: #f1f5f9; }
+
+/* Цитаты и схемы */
+.prose blockquote { border-left: 3px solid #1d4ed8; padding-left: 1em; margin: 1.5em 0; color: #475569; font-style: italic; background-color: #f8fafc; padding: 12px 16px; border-radius: 0 8px 8px 0; }
+
+/* Инверсия для темных пузырей */
+.prose-invert { color: #e2e8f0; }
+.prose-invert strong { color: #ffffff; }
+.prose-invert a { color: #93c5fd; }
+.prose-invert blockquote { border-left-color: #93c5fd; background-color: rgba(255,255,255,0.1); color: #cbd5e1; }
+
+/* =========================================
+   ПРОФЕССИОНАЛЬНЫЙ БЛОК КОДА (hljs)
+========================================= */
+.prose pre { 
+  background-color: #1e293b !important; /* Slate 800 */
+  color: #f8fafc !important; 
+  padding: 1rem !important; 
+  padding-top: 2.5rem !important; 
+  border-radius: 0.75rem !important; 
+  border: 1px solid #334155;
+  overflow-x: auto;
+  margin: 1em 0;
+  font-size: 13px;
+  font-family: 'JetBrains Mono', monospace;
+  position: relative;
+}
+
+.prose code { 
+  background: #f1f5f9; 
+  color: #0f172a; 
+  padding: 0.2em 0.4em; 
+  border-radius: 0.25em; 
+  font-family: 'JetBrains Mono', monospace; 
+  font-size: 0.85em; 
+  border: 1px solid #e2e8f0;
+}
+
+.prose pre code { 
+  background: transparent !important; 
+  color: inherit !important; 
+  padding: 0 !important; 
+  border: none !important;
+}
+
+/* Токены синтаксиса */
+.hljs-comment, .hljs-quote { color: #64748b; font-style: italic; }
+.hljs-keyword, .hljs-selector-tag, .hljs-subst { color: #cba6f7; } 
+.hljs-string, .hljs-doctag { color: #a6e3a1; } 
+.hljs-number, .hljs-literal, .hljs-variable, .hljs-template-variable, .hljs-tag .hljs-attr { color: #f38ba8; } 
+.hljs-title, .hljs-section, .hljs-selector-id { color: #89b4fa; font-weight: bold; } 
+.hljs-type, .hljs-class .hljs-title { color: #f9e2af; } 
+.hljs-tag, .hljs-name, .hljs-attribute { color: #94a3b8; } 
+.hljs-regexp, .hljs-link { color: #f5c2e7; }
+.hljs-symbol, .hljs-bullet { color: #fab387; }
+.hljs-built_in, .hljs-builtin-name { color: #89b4fa; }
+.hljs-meta { color: #f9e2af; }
+.hljs-deletion { background: #f38ba8; }
+.hljs-addition { background: #a6e3a1; }
+.hljs-emphasis { font-style: italic; }
+.hljs-strong { font-weight: bold; }
+
+/* Кнопка копирования */
+.copy-code-btn {
+  position: absolute; top: 0.5rem; right: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  background: #334155; color: #cbd5e1;
+  border-radius: 0.25rem; font-size: 0.75rem; font-family: 'JetBrains Mono', monospace;
+  cursor: pointer; transition: all 0.2s; border: 1px solid #475569;
+}
+.copy-code-btn:hover { background: #475569; color: #fff; }
+
+/* Скроллбар */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+/* Анимации */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-fade-in { animation: fadeIn 0.3s ease-out forwards; }
+@keyframes slideUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+.animate-slide-up { animation: slideUp 0.3s ease-out forwards; }
+
+/* =========================================
+   ИСПРАВЛЕНИЯ ДЛЯ ФОРМУЛ И ТАБЛИЦ (KaTeX)
+========================================= */
+.katex { font-size: 1.05em; }
+.katex-display { margin: 1em 0; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+.prose-invert .katex { color: #ffffff; }
+
+/* Fallback формул, если KaTeX не загрузился */
+.math-fallback {
+  font-family: 'JetBrains Mono', monospace;
+  background: #f1f5f9;
+  color: #0f172a;
+  padding: 0.15em 0.4em;
+  border-radius: 0.3em;
+  border: 1px solid #e2e8f0;
+  font-size: 0.9em;
+}
+.math-fallback.math-block { display: block; padding: 0.5em 0.75em; margin: 0.5em 0; text-align: center; }
+.prose-invert .math-fallback { background: rgba(255,255,255,0.12); color: #ffffff; border-color: rgba(255,255,255,0.2); }
+
+/* Таблицы (перенос строк вместо nowrap) */
+.prose th, .prose td { 
+  word-break: break-word; 
+  overflow-wrap: anywhere; 
+  white-space: normal; 
+}
+.prose table { white-space: normal; }
+
+/* Инверсия для темных пузырей (таблицы и код) */
+.prose-invert ul, .prose-invert ol { color: #e2e8f0; }
+.prose-invert code { background: rgba(255,255,255,0.12); color: #ffffff; border-color: rgba(255,255,255,0.15); }
+.prose-invert table { border-color: rgba(255,255,255,0.15); }
+.prose-invert thead { background-color: rgba(255,255,255,0.06); border-bottom-color: rgba(255,255,255,0.2); }
+.prose-invert th { color: #ffffff; border-color: rgba(255,255,255,0.15); }
+.prose-invert td { color: #e2e8f0; border-color: rgba(255,255,255,0.15); }
+.prose-invert tr:nth-child(even) { background-color: rgba(255,255,255,0.03); }
+.prose-invert tr:hover { background-color: rgba(255,255,255,0.06); }
+.prose-invert hr { border-top-color: rgba(255,255,255,0.2); }

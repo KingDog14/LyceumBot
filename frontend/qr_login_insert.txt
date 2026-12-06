@@ -1,0 +1,65 @@
+
+// QR Login page handler (for deep links)
+async function renderQRLogin() {
+  const token = new URLSearchParams(location.search).get("token");
+  if (!token) {
+    app.innerHTML = `
+      <section class="page narrow">
+        <h1>QR-вход</h1>
+        <p class="muted">Не указан токен. Отсканируйте QR-код в приложении.</p>
+        <button class="secondary" onclick="location.hash='/chat'">Назад к чату</button>
+      </section>`;
+    return;
+  }
+
+  // Poll for status
+  app.innerHTML = `
+    <section class="page narrow">
+      <h1>Вход по QR-коду</h1>
+      <div class="qr-modal-content" style="text-align:center; padding: 2rem;">
+        <div class="qr-timer">Ожидание авторизации... <span id="qr-web-countdown">300</span> сек</div>
+        <p class="muted" style="margin-top:1rem">Ожидаем подтверждения в приложении...</p>
+        <button class="secondary" style="margin-top:1.5rem" id="qr-web-cancel">Отмена</button>
+      </div>
+    </section>`;
+
+  const cancelBtn = document.getElementById("qr-web-cancel");
+  const countdownEl = document.getElementById("qr-web-countdown");
+  let remaining = 300;
+
+  const timer = setInterval(async () => {
+    remaining--;
+    if (countdownEl) countdownEl.textContent = remaining;
+
+    if (remaining <= 0) {
+      clearInterval(timer);
+      toast("Время истекло", "info");
+      location.hash = "/chat";
+      return;
+    }
+
+    try {
+      const resp = await API.get("/auth/qr/status/" + token);
+      if (resp.status === "authorized" && resp.user) {
+        clearInterval(timer);
+        CURRENT_USER = resp.user;
+        updateChrome();
+        document.body.classList.remove("onboarding");
+        toast("Вы вошли как " + resp.user.name, "success");
+        location.hash = "/chat";
+        router();
+      } else if (resp.status === "expired") {
+        clearInterval(timer);
+        toast("QR-код истёк", "info");
+        location.hash = "/chat";
+      }
+    } catch (e) {
+      // Ignore polling errors
+    }
+  }, 1000);
+
+  document.getElementById("qr-web-cancel").onclick = () => {
+    clearInterval(timer);
+    location.hash = "/chat";
+  };
+}

@@ -1,5 +1,4 @@
 ﻿# Copyright (c) 2026 Король Дмитрий. All rights reserved.
-# Проект «Лицей GPT». Автор — Король Дмитрий.
 
 import sqlite3
 import json
@@ -14,7 +13,6 @@ def generate_code() -> str:
 
 def format_code(code: str) -> str:
     return f"{code[:4]}-{code[4:8]}-{code[8:12]}"
-
 
 class DB:
     def __init__(self, path: str):
@@ -56,6 +54,8 @@ class DB:
         cols = {r[1] for r in self.conn.execute("PRAGMA table_info(users)").fetchall()}
         if "is_banned" not in cols:
             self.conn.execute("ALTER TABLE users ADD COLUMN is_banned INTEGER DEFAULT 0")
+        if "history" not in cols:
+            self.conn.execute("ALTER TABLE users ADD COLUMN history TEXT DEFAULT '[]'")
         
         doc_cols = {r[1] for r in self.conn.execute("PRAGMA table_info(docs)").fetchall()}
         if "owner_id" not in doc_cols:
@@ -116,23 +116,27 @@ class DB:
         cur = self.conn.execute("SELECT id, access_code, name, role, is_banned, created_at FROM users ORDER BY id")
         return [dict(r) for r in cur.fetchall()]
 
-    def set_user_history(self, uid: int, history: List[Dict]):
-        self.conn.execute("UPDATE users SET history=? WHERE id=?", (json.dumps(history, ensure_ascii=False), uid))
-        self.conn.commit()
-
+    # ---------- History (Для одного чата) ----------
     def get_user_history(self, uid: int) -> List[Dict]:
         u = self.get_user_by_id(uid)
-        if not u: return []
-        try: return json.loads(u["history"] or "[]")
-        except Exception: return []
+        if not u or not u.get("history"): return []
+        try: 
+            return json.loads(u["history"])
+        except Exception: 
+            return []
+
+    def set_user_history(self, uid: int, history: List[Dict]):
+        self.conn.execute(
+            "UPDATE users SET history=? WHERE id=?", 
+            (json.dumps(history, ensure_ascii=False), uid)
+        )
+        self.conn.commit()
 
     # ---------- Docs ----------
     def add_doc(self, title, content, embedding=None, meta=None, owner_id=None, file_path=None, mime_type=None) -> int:
         c = self.conn.cursor()
-        c.execute(
-            "INSERT INTO docs(title, content, embedding, meta, owner_id, file_path, mime_type) VALUES(?,?,?,?,?,?,?)",
-            (title, content, json.dumps(embedding) if embedding else None, json.dumps(meta or {}, ensure_ascii=False), owner_id, file_path, mime_type),
-        )
+        c.execute("INSERT INTO docs(title, content, embedding, meta, owner_id, file_path, mime_type) VALUES(?,?,?,?,?,?,?)",
+                  (title, content, json.dumps(embedding) if embedding else None, json.dumps(meta or {}, ensure_ascii=False), owner_id, file_path, mime_type))
         self.conn.commit()
         return c.lastrowid
 
@@ -146,14 +150,13 @@ class DB:
             out.append(d)
         return out
 
-    def list_docs_for(self, user: Dict) -> List[Dict]:
+    def list_docs_for_ui(self, user: Dict) -> List[Dict]:
         all_docs = self.list_docs()
         if user["role"] == "admin": return all_docs
         return [d for d in all_docs if d.get("owner_id") == user["id"]]
 
     def list_docs_for_rag(self, user: Dict) -> List[Dict]:
         all_docs = self.list_docs()
-        if user["role"] == "admin": return all_docs
         return [d for d in all_docs if d.get("owner_id") is None or d.get("owner_id") == user["id"]]
 
     def get_doc(self, doc_id: int) -> Optional[Dict]:

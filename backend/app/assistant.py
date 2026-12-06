@@ -1,4 +1,4 @@
-﻿# Copyright (c) 2026 Король Дмитрий. All rights reserved.
+# Copyright (c) 2026 Король Дмитрий. All rights reserved.
 # Проект «Лицей GPT». Автор — Король Дмитрий.
 
 import os
@@ -40,6 +40,7 @@ class RAGAssistant:
             model=settings.GIGACHAT_MODEL,
             verify_ssl_certs=settings.GIGACHAT_VERIFY_SSL,
             timeout=settings.GIGACHAT_TIMEOUT,
+            proxy=settings.GIGACHAT_PROXY or None,
         )
 
     def has_credentials(self) -> bool:
@@ -113,7 +114,9 @@ class RAGAssistant:
                         score += 20
                     if stem in content:
                         score += 5
-                if score > 0:
+                
+                # ИСПРАВЛЕНИЕ: Требуем минимум 15 очков, чтобы отсеять случайные совпадения
+                if score > 15:
                     scored.append((score, d))
             
             scored.sort(key=lambda x: x[0], reverse=True)
@@ -124,7 +127,7 @@ class RAGAssistant:
             
             result_parts = []
             for d in top[:3]:
-                sources[d["id"]] = {"id": d["id"], "title": d["title"]}
+                sources[d["id"]] = {"id": d["id"], "title": d["title"], "owner_id": d.get("owner_id")}
                 content = (d.get("content") or "")[:6000]
                 result_parts.append(f"### Файл #{d['id']} | {d['title']}\n{content}")
             
@@ -144,7 +147,7 @@ class RAGAssistant:
                 return json.dumps({"status": "error", "message": f"Документ #{doc_id} не найден."}, ensure_ascii=False)
             
             content = (doc.get("content") or "")[:12000]
-            sources[doc_id] = {"id": doc_id, "title": doc["title"]}
+            sources[doc_id] = {"id": doc_id, "title": doc["title"], "owner_id": doc.get("owner_id")}
             return json.dumps({"status": "success", "title": doc['title'], "content": content}, ensure_ascii=False)
 
         return json.dumps({"status": "error", "message": f"Неизвестная функция '{name}'."}, ensure_ascii=False)
@@ -155,15 +158,16 @@ class RAGAssistant:
     def _run_agent(self, question: str, docs: List[Dict], max_iter: int = 6) -> Tuple[str, List[Dict]]:
         sources: Dict[int, Dict] = {}
         
+        # ИСПРАВЛЕНИЕ: Запрещаем поиск в базе для кода и общих вопросов
         agent_system = (
-            "Ты — интеллектуальный агент Лицея GPT. Твоя задача — найти в базе знаний максимум информации по вопросу.\n"
+            "Ты — интеллектуальный агент Лицея GPT. Твоя задача — найти в базе знаний информацию по вопросу.\n"
             "У тебя есть инструменты: list_documents, search_documents, read_document.\n\n"
-            "СТРАТЕГИЯ:\n"
-            "1. Сначала вызови search_documents с ключевыми словами.\n"
-            "2. Если в тексте есть хоть какая-то информация по теме — ОБЯЗАТЕЛЬНО используй её. Не игнорируй частичные ответы.\n"
-            "3. Если поиск вообще ничего не дал — вызови list_documents и поищи по названиям файлов.\n"
-            "4. Если пользователь задал сложный вопрос (например, 'расскажи про X и Y'), ищи информацию по обоим пунктам.\n"
-            "НЕ ВЫДУМЫВАЙ факты. Но если факты есть в документах — смело их используй.\n"
+            "ЖЕСТКИЕ ПРАВИЛА:\n"
+            "1. Если вопрос требует поиска в документах лицея (правила, расписания, методички, руководство) — вызывай search_documents.\n"
+            "2. Если пользователь просит написать код (Python, Flask, JS и т.д.), скрипт, сервер, или задает вопрос по программированию/математике — НЕ ВЫЗЫВАЙ ИНСТРУМЕНТЫ ПОИСКА. Отвечай сразу из своих общих знаний.\n"
+            "3. Если запрос слишком короткий и непонятный — задай уточняющий вопрос и НЕ ВЫЗЫВАЙ инструменты.\n"
+            "4. Если пользователь отвечает 'Любой', 'На твой вкус' — прояви креативность! Придумай что-то интересное.\n"
+            "5. НЕ ВЫДУМЫВАЙ факты. Но если факты есть в документах — смело их используй.\n"
         )
 
         messages = [
@@ -214,33 +218,65 @@ class RAGAssistant:
     # ОСНОВНОЙ ПОТОК
     # ============================================================
     async def ask_stream(self, question: str, user_id: int, role: str, docs: List[Dict] = None) -> AsyncIterator[dict]:
+        import random
+        
         docs = docs or []
-        yield {"type": "status", "text": f"В базе {len(docs)} документов. Запускаю агента..."}
+        fun_statuses = [
+            "🔍 Рояюсь в закромах знаний...",
+            "📚 Шуршу страницами методичек...",
+            "🧠 Интеллектуально напрягаюсь...",
+            "🤔 Перебираю нейронные связи...",
+            "☕ Делаю виртуальный глоток кофе...",
+            "✍️ Формулирую мысль, не бейте...",
+            "🕵️ Ищу ответ под микроскопом..."
+        ]
 
+        yield {"type": "status", "text": random.choice(fun_statuses)}
+
+        # 1. Работаем с базой знаний
         context, sources = await asyncio.to_thread(self._run_agent, question, docs)
-
         yield {"type": "sources", "docs": sources}
 
         if not self.has_credentials():
-            yield {"type": "chunk", "text": "ИИ временно недоступен."}
+            yield {"type": "chunk", "text": "ИИ временно недоступен (нет ключей)."}
             return
 
         history = (self.db.get_user_history(user_id) or [])[-10:]
         now = datetime.now().strftime("%d.%m.%Y %H:%M")
+
+        # 2. Формируем основной системный промпт
+        has_context = context.strip() != ""
+        context_section = context if has_context else "База знаний пуста по этому запросу."
 
         system = f"""Ты — виртуальный помощник «Лицей GPT». Создан Королём Дмитрием.
 НИКОГДА не называй себя GigaChat. Ты — Лицей GPT.
 Роль: {role}. Сейчас: {now}.
 
 КОНТЕКСТ ИЗ БАЗЫ ЗНАНИЙ:
-{context if context.strip() else 'База знаний пуста по этому запросу.'}
+{context_section}
 
 ПРАВИЛА:
-1. Отвечай на основе КОНТЕКСТА выше. Если в контексте есть частичная информация — используй её.
-2. Если контекст вообще не относится к вопросу — скажи: "В базе знаний нет точной информации об этом".
-3. НЕ ВЫДУМЫВАЙ факты, которых нет в тексте.
-4. Отвечай кратко, максимум 4 предложения. Используй списки, если это уместно."""
+1. ОТВЕЧАЙ НА ОСНОВЕ КОНТЕКСТА ВЫШЕ, ТОЛЬКО ЕСЛИ ВОПРОС КАСАЕТСЯ ЛИЦЕЯ (правила, расписание, руководство).
+2. Если пользователь просит написать код (Python, JS и т.д.), составить план урока по математике/физике, или задает ОБЩИЙ вопрос — ПОЛНОСТЬЮ ИГНОРИРУЙ КОНТЕКСТ ИЗ БАЗЫ ЗНАНИЙ. Отвечай из своих общих знаний и начни ответ с пометки: [Общие знания].
+3. ВСЕГДА выполняй ВСЕ части запроса. Если просят "план урока и код" — дай И план, И код.
+4. КОД: Любой программный код ОБЯЗАТЕЛЬНО оборачивай в тройные обратные кавычки с указанием языка. Пример: ```python print("Hello") ```
+5. НЕ ВЫДУМЫВАЙ ФАКТЫ. Если не знаешь — честно скажи: "Не знаю".
+6. Тон: спокойный, точный, немного тёплый — как учитель в классе.
+7. ТАБЛИЦЫ (КРИТИЧЕСКИ ВАЖНО): Если ты выводишь таблицу, ты ОБЯЗАН использовать стандартный синтаксис Markdown. Обязательно используй вертикальные палочки (|) и линию разделитель (|---|---|). 
+        Пример правильной таблицы:
+        | Заголовок 1 | Заголовок 2 |
+        |---|---|
+        | Текст 1 | Текст 2 |
+8. СХЕМЫ: Если пользователь просит нарисовать схему, график, алгоритм или блок-схему, ОБЯЗАТЕЛЬНО используй синтаксис Mermaid в блоке кода ```mermaid. 
+        Пример:
+        ```mermaid
+        graph TD;
+            A[Начало] --> B[Условие];
+            B -->|Да| C[Действие];
+            B -->|Нет| D[Конец];
+        """
 
+        # 3. Собираем сообщения
         msgs = [{"role": "system", "content": system}]
         msgs += [{"role": h["role"], "content": h["content"]} for h in history]
         msgs.append({"role": "user", "content": question})
@@ -250,6 +286,10 @@ class RAGAssistant:
             for m in msgs
         ])
 
+        yield {"type": "status", "text": "🤔 Анализирую информацию..."}
+        yield {"type": "status", "text": "✍️ Формулирую финальный ответ..."}
+
+        # 4. Запускаем поток генерации
         queue: "asyncio.Queue" = asyncio.Queue()
         loop = asyncio.get_event_loop()
 
@@ -270,18 +310,23 @@ class RAGAssistant:
 
         threading.Thread(target=worker, daemon=True).start()
 
-        full = ""
+        full_response = ""
         while True:
             kind, item = await queue.get()
             if kind == "done":
                 break
             if kind == "error":
-                yield {"type": "chunk", "text": f"⚠️ {item}"}
+                yield {"type": "chunk", "text": f"⚠️ Ошибка: {item}"}
                 continue
             if kind == "chunk":
-                full += item
+                full_response += item
                 yield {"type": "chunk", "text": item}
 
+        # 5. ИСПРАВЛЕНИЕ: Очищаем источники, если ответил из общих знаний
+        if full_response.strip().startswith("[Общие знания]"):
+            sources = []
+
+        # 6. Сохраняем в историю
         history.append({"role": "user", "content": question})
-        history.append({"role": "assistant", "content": full, "sources": sources})
+        history.append({"role": "assistant", "content": full_response, "sources": sources})
         self.db.set_user_history(user_id, history)
