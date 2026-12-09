@@ -15,7 +15,7 @@
   
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
   
-  <!-- ЛОКАЛЬНЫЙ KATEX (Скачайте файлы в /static/vendor/katex/) -->
+  <!-- ЛОКАЛЬНЫЙ KATEX (Файлы должны лежать в /static/vendor/katex/) -->
   <link rel="stylesheet" href="/static/vendor/katex/katex.min.css">
   <script defer src="/static/vendor/katex/katex.min.js"></script>
   <script defer src="/static/vendor/katex/contrib/auto-render.min.js"></script>
@@ -56,7 +56,7 @@
 </head>
 <body class="h-full text-zinc-900 antialiased font-sans overflow-hidden" x-data="app()" x-init="init()" x-cloak @keydown.escape.window="closeModals()">
   
-  <!-- SVG ЛОГОТИП (Единый шаблон) -->
+  <!-- SVG ЛОГОТИП -->
   <svg width="0" height="0" class="absolute" aria-hidden="true">
     <defs>
       <symbol id="logo-lyceum" viewBox="0 0 64 64">
@@ -283,7 +283,6 @@
                         </template>
                       </div>
                       
-                      <!-- Рендер текста ИИ и пользователя с формулами -->
                       <div class="prose break-words" :class="msg.role === 'user' ? 'prose-invert' : ''" x-html="renderMarkdown(msg.content, { math: !msg.loading })"></div>
                       
                       <div x-show="msg.loading" class="flex items-center gap-2 mt-3 h-5 text-[13px] font-medium" :class="msg.role === 'user' ? 'text-white/70' : 'text-zinc-500'">
@@ -536,8 +535,8 @@
     </div>
   </template>
 
-  <!-- МОДАЛКА ПРЕДПРОСМОТРА -->
-  <div x-show="previewModal.open" class="fixed inset-0 z-[100] flex items-center justify-center bg-zinc-900/60 backdrop-blur-sm p-4" x-transition.opacity>
+  <!-- МОДАЛКА ПРЕДПРОСМОТРА ДОКУМЕНТА -->
+  <div x-show="previewModal.open" class="fixed inset-0 z-[100] flex items-center justify-center bg-zinc-900/60 backdrop-blur-sm p-4" x-transition.opacity x-cloak>
     <div class="bg-white w-full max-w-4xl max-h-[90vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-slide-up" @click.away="previewModal.open = false">
       <div class="flex items-center justify-between px-6 py-4 border-b border-zinc-200 bg-white shrink-0">
         <div class="flex items-center gap-3">
@@ -554,8 +553,48 @@
     </div>
   </div>
 
+  <!-- МОДАЛКА ПРОСМОТРА СХЕМ -->
+  <div x-show="diagramModal.open" class="fixed inset-0 z-[100] flex flex-col bg-zinc-900/95 backdrop-blur-md" x-transition.opacity x-cloak>
+    <!-- Панель управления -->
+    <div class="absolute top-4 right-4 z-10 flex items-center gap-2 bg-white/10 backdrop-blur rounded-lg p-1.5 shadow-lg border border-white/20">
+      <button @click="zoomOut()" class="p-2 text-white/80 hover:text-white hover:bg-white/10 rounded-md transition-colors" title="Отдалить">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4"></path></svg>
+      </button>
+      <button @click="resetZoom()" class="px-3 py-1 text-sm font-mono text-white/80 hover:text-white hover:bg-white/10 rounded-md transition-colors" title="Сбросить масштаб">
+        <span x-text="Math.round(diagramModal.zoom * 100) + '%'"></span>
+      </button>
+      <button @click="zoomIn()" class="p-2 text-white/80 hover:text-white hover:bg-white/10 rounded-md transition-colors" title="Приблизить">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+      </button>
+      <div class="w-px h-6 bg-white/20 mx-1"></div>
+      <button @click="closeDiagram()" class="p-2 text-rose-400 hover:text-rose-300 hover:bg-white/10 rounded-md transition-colors" title="Закрыть">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+      </button>
+    </div>
+
+    <!-- Рабочая область (добавлены Touch-события) -->
+    <div class="flex-1 w-full h-full cursor-grab active:cursor-grabbing overflow-hidden relative touch-none" 
+         @mousedown.prevent="startPan($event)" 
+         @mousemove="doPan($event)" 
+         @mouseup="endPan()" 
+         @mouseleave="endPan()"
+         @touchstart.prevent="startPan($event)"
+         @touchmove.prevent="doPan($event)"
+         @touchend="endPan()"
+         @wheel.prevent="handleWheel($event)">
+         
+      <div class="absolute origin-center transition-transform duration-75 ease-out flex items-center justify-center w-full h-full pointer-events-none"
+           :style="`transform: translate(${diagramModal.panX}px, ${diagramModal.panY}px) scale(${diagramModal.zoom})`">
+           
+        <!-- Сама схема (SVG) -->
+        <div x-html="diagramModal.content" class="pointer-events-auto bg-white p-8 rounded-xl shadow-2xl [&>svg]:min-w-[1000px] [&>svg]:w-auto [&>svg]:h-auto"></div>
+        
+      </div>
+    </div>
+  </div>
+
   <!-- МОДАЛКА ПОДТВЕРЖДЕНИЯ -->
-  <div x-show="confirmState.open" class="fixed inset-0 z-[100] flex items-center justify-center bg-zinc-900/40 backdrop-blur-sm" x-transition.opacity>
+  <div x-show="confirmState.open" class="fixed inset-0 z-[100] flex items-center justify-center bg-zinc-900/40 backdrop-blur-sm" x-transition.opacity x-cloak>
     <div class="bg-white w-full max-w-sm rounded-xl shadow-2xl p-6 text-center m-4 animate-fade-in" @click.away="closeModals()">
       <div class="w-10 h-10 bg-zinc-100 rounded-full flex items-center justify-center mx-auto mb-4">
         <svg class="w-5 h-5 text-zinc-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
@@ -570,7 +609,7 @@
   </div>
 
   <!-- МОДАЛКА QR -->
-  <div x-show="showQRModal" class="fixed inset-0 z-[100] flex items-center justify-center bg-zinc-900/50 backdrop-blur-sm" x-transition.opacity>
+  <div x-show="showQRModal" class="fixed inset-0 z-[100] flex items-center justify-center bg-zinc-900/50 backdrop-blur-sm" x-transition.opacity x-cloak>
     <div class="bg-white w-full max-w-sm rounded-xl shadow-2xl p-6 text-center m-4 animate-fade-in" @click.away="stopQRScan(); showQRModal = false">
       <h3 class="font-bold text-lg mb-2" x-text="isMobile ? 'Сканирование QR' : 'Вход по QR-коду'"></h3>
       <p class="text-xs text-zinc-500 mb-6" x-text="isMobile ? 'Наведите камеру на QR-код на экране компьютера.' : 'Отсканируйте этот код с телефона.'"></p>

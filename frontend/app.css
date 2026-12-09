@@ -144,3 +144,14 @@
 .prose-invert tr:nth-child(even) { background-color: rgba(255,255,255,0.03); }
 .prose-invert tr:hover { background-color: rgba(255,255,255,0.06); }
 .prose-invert hr { border-top-color: rgba(255,255,255,0.2); }
+/* Стили для модалки просмотра схем */
+.mermaid svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Чтобы схема в полноэкранном режиме не имела фиксированных размеров */
+#diagram-view svg {
+  max-width: none !important;
+  max-height: none !important;
+}

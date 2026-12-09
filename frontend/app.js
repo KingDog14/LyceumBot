@@ -4,7 +4,17 @@ const renderer = new marked.Renderer();
 renderer.code = function(token) {
   let code = typeof token === 'object' ? token.text : token;
   let lang = typeof token === 'object' ? token.lang : arguments[1];
-  if (lang === 'mermaid') return `<div class="mermaid bg-white p-4 rounded-lg border border-zinc-200 my-4 overflow-x-auto flex justify-center">${code}</div>`;
+  
+  if (lang === 'mermaid') {
+    return `<div class="relative group my-4 bg-white rounded-lg border border-zinc-200 overflow-hidden mermaid-container" title="Нажмите, чтобы увеличить">
+      <div class="mermaid p-4 overflow-x-auto flex justify-center cursor-pointer hover:bg-zinc-50 transition-colors">
+        ${code}
+      </div>
+      <div class="absolute top-2 right-2 p-1.5 bg-zinc-100 rounded-md text-zinc-500 opacity-0 group-hover:opacity-100 transition-opacity z-10 shadow-sm pointer-events-none">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"></path></svg>
+      </div>
+    </div>`;
+  }
   
   const validLang = lang && hljs.getLanguage(lang) ? lang : 'plaintext';
   let highlighted = code;
@@ -18,7 +28,9 @@ renderer.code = function(token) {
 };
 marked.use({ renderer });
 
+// ГЛОБАЛЬНЫЙ ПЕРЕХВАТЧИК КЛИКОВ
 document.addEventListener('click', (e) => {
+  // 1. Копирование кода
   const btn = e.target.closest('.copy-code-btn');
   if (btn) {
     e.preventDefault();
@@ -27,6 +39,32 @@ document.addEventListener('click', (e) => {
       const originalText = btn.innerText; btn.innerText = 'Скопировано!';
       setTimeout(() => btn.innerText = originalText, 2000);
     });
+  }
+
+  // 2. Открытие схемы по клику (с принудительным удалением ограничений ширины)
+  const mermaidContainer = e.target.closest('.mermaid-container');
+  if (mermaidContainer) {
+    const svg = mermaidContainer.querySelector('svg');
+    if (svg) {
+      // Клонируем схему
+      const clone = svg.cloneNode(true);
+      
+      // Убираем атрибуты, которые сжимают схему в 0 пикселей
+      clone.removeAttribute('width');
+      clone.removeAttribute('height');
+      clone.style.maxWidth = 'none';
+      clone.style.width = 'auto';
+      clone.style.height = 'auto';
+
+      // Если нет viewBox, создаем его на основе исходных размеров
+      if (!clone.getAttribute('viewBox')) {
+        const w = svg.getAttribute('width') || '800';
+        const h = svg.getAttribute('height') || '600';
+        clone.setAttribute('viewBox', `0 0 ${w.replace('px', '')} ${h.replace('px', '')}`);
+      }
+      
+      window.dispatchEvent(new CustomEvent('open-diagram', { detail: { svg: clone.outerHTML } }));
+    }
   }
 });
 
@@ -72,7 +110,12 @@ function app() {
     loading: true, btnLoading: false, user: null,
     currentPath: window.location.hash.slice(1) || "/chat",
     showScrollBottom: false,
+    
+    // Состояние для просмотра схем
+    diagramModal: { open: false, content: '', zoom: 1, panX: 0, panY: 0, dragging: false, startX: 0, startY: 0 },
+
     agentStep: 0, term1: "", term2: "", term3: "", term4: "", agentLoopRunning: false,
+
     isLoginMode: true, loginForm: { code: "" }, onboardForm: { name: "", role: "student" }, 
     showQRModal: false, confirmState: { open: false, title: "", text: "", confirmText: "", action: null },
     isMobile: /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent),
@@ -104,6 +147,9 @@ function app() {
       if (window.mermaid) mermaid.initialize({ startOnLoad: false, theme: 'default', securityLevel: 'loose' });
       if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(console.error);
       
+      // Слушатель клика по схеме (из глобального перехватчика)
+      window.addEventListener('open-diagram', (e) => this.openDiagram(e.detail.svg));
+
       window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); this.deferredPrompt = e; });
       window.addEventListener("hashchange", () => { this.currentPath = window.location.hash.slice(1) || "/chat"; this.loadData(); });
       
@@ -138,7 +184,13 @@ function app() {
 
     async loadData() {
       if (this.currentPath === "/chat") {
-        try { this.messages = await API.get("/chat/history"); this.$nextTick(() => setTimeout(() => this.scrollToBottom(true), 100)); } catch {}
+        try { 
+          this.messages = await API.get("/chat/history"); 
+          this.$nextTick(() => { 
+            setTimeout(() => this.scrollToBottom(true), 100); 
+            if (window.mermaid) { try { mermaid.run(); } catch(e) {} }
+          }); 
+        } catch {}
       } else if (this.currentPath === "/docs") {
         try { this.docs = await API.get("/docs/list"); this.docPage = 1; } catch {}
       } else if (this.currentPath === "/admin") {
@@ -147,6 +199,41 @@ function app() {
         this.$nextTick(() => this.renderQR());
       }
     },
+
+    // --- ЛОГИКА ПРОСМОТРА СХЕМ ---
+    openDiagram(svgContent) {
+      this.diagramModal = { open: true, content: svgContent, zoom: 1, panX: 0, panY: 0, dragging: false, startX: 0, startY: 0 };
+    },
+    closeDiagram() { this.diagramModal.open = false; },
+    zoomIn() { this.diagramModal.zoom = Math.min(this.diagramModal.zoom + 0.25, 5); },
+    zoomOut() { this.diagramModal.zoom = Math.max(this.diagramModal.zoom - 0.25, 0.25); },
+    resetZoom() { this.diagramModal.zoom = 1; this.diagramModal.panX = 0; this.diagramModal.panY = 0; },
+    handleWheel(e) {
+      if (!this.diagramModal.open) return;
+      const delta = e.deltaY > 0 ? -0.15 : 0.15;
+      this.diagramModal.zoom = Math.max(0.25, Math.min(5, this.diagramModal.zoom + delta));
+    },
+    startPan(e) {
+      if (e.button !== undefined && e.button !== 0) return;
+      const clientX = e.clientX || (e.touches && e.touches[0].clientX);
+      const clientY = e.clientY || (e.touches && e.touches[0].clientY);
+      if (!clientX) return;
+      
+      this.diagramModal.dragging = true;
+      this.diagramModal.startX = clientX - this.diagramModal.panX;
+      this.diagramModal.startY = clientY - this.diagramModal.panY;
+    },
+    doPan(e) {
+      if (!this.diagramModal.dragging) return;
+      const clientX = e.clientX || (e.touches && e.touches[0].clientX);
+      const clientY = e.clientY || (e.touches && e.touches[0].clientY);
+      if (!clientX) return;
+      
+      this.diagramModal.panX = clientX - this.diagramModal.startX;
+      this.diagramModal.panY = clientY - this.diagramModal.startY;
+    },
+    endPan() { this.diagramModal.dragging = false; },
+    // -----------------------------
 
     installPWA() {
       if (this.deferredPrompt) {
@@ -229,34 +316,28 @@ function app() {
       const mathBlocks = [];
       const mathInlines = [];
       
-      // 1. Прячем блочные формулы ($$...$$) от Markdown
       let tempText = text.replace(/\$\$([\s\S]+?)\$\$/g, (match, formula) => {
         mathBlocks.push(formula);
         return `\n\n@@MATH_BLOCK_${mathBlocks.length - 1}@@\n\n`;
       });
 
-      // 2. Прячем строчные формулы ($...$)
       tempText = tempText.replace(/\$([^\$\n]+?)\$/g, (match, formula) => {
         mathInlines.push(formula);
         return `@@MATH_INLINE_${mathInlines.length - 1}@@`;
       });
 
-      // 3. Фикс таблиц (если забыли разделитель)
       let fixed = tempText.replace(/(.*\|.*)\n(?!\s*\|?[-:\s|]+)(.*\|.*)/g, (match, line1, line2) => {
           const cols = line1.split('|').length - 1;
           if (cols < 1) return match; 
           return `${line1}\n|${'---|'.repeat(cols)}\n${line2}`;
       });
       
-      // 4. Парсим Markdown
       marked.setOptions({ gfm: true, breaks: true });
       let html = DOMPurify.sanitize(marked.parse(fixed));
 
-      // 5. Возвращаем формулы на место уже в виде HTML
       html = html.replace(/@@MATH_BLOCK_(\d+)@@/g, (match, index) => `$$${mathBlocks[index]}$$`);
       html = html.replace(/@@MATH_INLINE_(\d+)@@/g, (match, index) => `$${mathInlines[index]}$`);
 
-      // 6. Запускаем KaTeX (математический движок)
       if (opts.math !== false) {
         if (typeof renderMathInElement === 'function') {
           const tmp = document.createElement('div');
@@ -276,7 +357,6 @@ function app() {
             html = tmp.innerHTML;
           } catch (e) { console.error("KaTeX Error:", e); }
         } else {
-          // Fallback, если KaTeX не загрузился
           html = html
             .replace(/\$\$([^$]+?)\$\$/g, '<code class="math-fallback math-block">$1</code>')
             .replace(/\$([^$\n<]+?)\$/g, '<code class="math-fallback math-inline">$1</code>');
@@ -317,7 +397,7 @@ function app() {
     async loadConfig() { try { this.configForm = await API.get("/admin/config"); } catch {} },
     async saveConfig() { try { await API.post("/admin/config", this.configForm); this.toast("Сохранено"); } catch (e) { this.toast(e.message); } },
 
-    closeModals() { this.confirmState.open = false; this.previewModal.open = false; this.stopQRScan(); this.showQRModal = false; },
+    closeModals() { this.confirmState.open = false; this.previewModal.open = false; this.stopQRScan(); this.showQRModal = false; this.closeDiagram(); },
     showConfirm(title, text, confirmText, action) { this.confirmState = { open: true, title, text, confirmText, action }; },
     promptClearChat() { this.showConfirm("Очистить историю?", "Все сообщения будут удалены.", "Очистить", async () => { try { await API.del("/chat/history"); this.messages = []; this.toast("Очищено"); } catch (e) { this.toast(e.message); } }); },
 
